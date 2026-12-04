@@ -1,0 +1,9 @@
+scenario,baseline,count,mean_difference,ci_low,ci_high
+all,Fixed price,300,69.58333333333333,58.69316666666666,80.1705
+normal,Fixed price,100,61.48,39.6295,83.9905
+lunch-rush,Fixed price,100,61.82,41.12975,80.34025
+checkout-rush,Fixed price,100,85.45,73.47975000000001,99.29075
+all,Forecast rule,300,17.223333333333333,8.93975,25.160833333333336
+normal,Forecast rule,100,6.91,-10.31075,22.88025
+lunch-rush,Forecast rule,100,19.45,1.8295000000000003,34.57025
+checkout-rush,Forecast rule,100,25.31,16.92,35.79225000000001

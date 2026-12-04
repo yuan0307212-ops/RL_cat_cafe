@@ -1,0 +1,10 @@
+{
+  "best_fixed_price": 7,
+  "validation_seed": 20261,
+  "test_seed": 20262,
+  "validation_episodes_per_scenario": 40,
+  "test_episodes_per_scenario": 100,
+  "rating_target": 3.0,
+  "happiness_target": 0.75,
+  "reputation_feedback": true
+}
