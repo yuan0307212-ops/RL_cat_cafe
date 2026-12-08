@@ -2,9 +2,9 @@
 from environment import (BOTH_ORDER, BUY_FEED, CAPACITY, CARE, CASH_CARE, CHECKOUT, CLEAN,
                          DAYS, FEED_CAPACITY, HIRE, MAX_STAFF, ORDER_CASH, QUEUE_LIMIT, SERVE)
 
-def operate(state):
+def operate(state, *, manage_resources=True, capacity=CAPACITY):
     cash = round(100 * state[0] / (1 - state[0]))
-    stock = round(state[1] * CAPACITY)
+    stock = round(state[1] * capacity)
     staff = round(state[9] * MAX_STAFF)
     queue = round(state[3] * QUEUE_LIMIT)
     due = round(state[17] * QUEUE_LIMIT)
@@ -14,9 +14,9 @@ def operate(state):
     # Recover sales before opening a new expense when liquidity is tight.
     if due and (evening or cash < 25 or due >= 4):
         return CHECKOUT
-    if stock <= 3 and cash >= 2 and (queue or stock == 0):
+    if manage_resources and stock <= 3 and cash >= 2 and (queue or stock == 0):
         return 2 if cash >= 48 and day < 27 else 1 if cash >= 30 and day < 29 else 0
-    if staff < 2 and day < 24 and cash >= (40 if staff == 0 else 57) and stock >= 4:
+    if manage_resources and staff < 2 and day < 24 and cash >= (40 if staff == 0 else 57) and stock >= 4:
         return HIRE
     if state[20] < .37 and cash >= 17 and staff and due <= 2 and queue <= 4:
         return CLEAN

@@ -2,7 +2,6 @@
 import csv
 import json
 from datetime import datetime
-import math
 from pathlib import Path
 
 import pygame
@@ -12,32 +11,24 @@ from environment import ACTIONS, DAYS, DEMAND_LABELS, PRICES, SHIFT_NAMES, CafeE
 from guest_flow import GuestFlow
 from pricing import (JOINT_ACTIONS, LEGACY_PRICE_FEATURES, PRICE_FEATURES, decision,
                      forecast_policy, price_label, price_state, rest_action)
-from visualization import CafeView, SIZE, CREAM, PAPER, GREEN, MINT, MUTED
+from presentation_ui import daily_rect, footer, header, live_panel, manual_daily, season_summary, signed_money
+from visualization import CafeView, SIZE, PAPER, GREEN, MINT, MUTED
 
-def selection_panel(view, env, choices, selected, is_pricing):
+def shift_selection_panel(view, env, selected):
     view.box(PAPER, (834, 110, 322, 552), 17)
-    title = ("Price & cat lounge" if env.lounge_control else "Set today's price") if is_pricing else "Choose a cafe action"
-    view.text(title, 853, 130, "action")
+    view.text("Choose a cafe action", 853, 130, "action")
     view.text(f"Day {env.day + 1} / {SHIFT_NAMES[env.shift]}", 853, 167, "label")
     view.text(f"Forecast: {DEMAND_LABELS[env.forecasts[env.day]]}", 853, 193, "body", GREEN)
-    if is_pricing:
-        previous = (f"Yesterday: ${env.price} coffee / net ${env.previous_day_profit}"
-                    if env.day else "No previous trading day")
-        view.text(previous, 853, 221, "small", MUTED)
-        if env.reputation_feedback:
-            view.text(f"Recent {env.recent_rating:.2f} stars / Yesterday {env.previous_arrivals} visits",
-                      853, 245, "small", GREEN)
-    else:
-        due = sum(ticket.ready <= env.tick for ticket in env.payments)
-        view.text(f"Price ${env.price}   Order queue {env.queue}   Due {due}", 853, 220, "small", MUTED)
-        oldest_order = env.oldest(env.orders, "joined")
-        oldest_pay = env.oldest([t for t in env.payments if t.ready <= env.tick], "ready")
-        view.text(f"Oldest: {oldest_order} order / {oldest_pay} to pay", 853, 245, "small", MUTED)
-    start = max(0, min(selected - 2, len(choices) - 5))
-    for index in range(start, min(start + 5, len(choices))):
+    due_tickets = [ticket for ticket in env.payments if ticket.ready <= env.tick]
+    view.text(f"Price ${env.price}   Order queue {env.queue}   Due {len(due_tickets)}", 853, 220, "small", MUTED)
+    oldest_order = env.oldest(env.orders, "joined")
+    oldest_pay = env.oldest(due_tickets, "ready")
+    view.text(f"Oldest: {oldest_order} order / {oldest_pay} to pay", 853, 245, "small", MUTED)
+    start = max(0, min(selected - 2, len(ACTIONS) - 5))
+    for index in range(start, min(start + 5, len(ACTIONS))):
         y = 280 + 37 * (index - start)
         view.box(MINT if index == selected else "#ede6d8", (853, y, 282, 31), 7)
-        view.text(choices[index], 864, y + 4, "body", GREEN)
+        view.text(ACTIONS[index], 864, y + 4, "body", GREEN)
     happy, hunger, fatigue = env.averages()
     view.text(f"Cash ${env.cash}   Profit ${env.profit}   Debt ${env.debt}", 853, 482, "small")
     view.text(f"Stock {env.stock} / Food {env.feed} / Team {env.staff}", 853, 505, "small")
@@ -50,7 +41,7 @@ def final_panel(view, env):
     view.box(PAPER, (834, 110, 322, 552), 17)
     view.text("30-day results", 853, 132, "action")
     rows = (
-        ("NET PROFIT", f"${metrics['total_profit']:+d}"),
+        ("NET PROFIT", signed_money(metrics["total_profit"])),
         ("AVERAGE CAT HAPPINESS", f"{metrics['average_pet_happiness']:.1%}"),
         ("STORE RATING", f"{metrics['store_rating']:.2f} / 5"),
         ("GUESTS SERVED", f"{metrics['service_rate']:.1%}"),
@@ -104,6 +95,8 @@ def display(args, scenario, seconds, device):
     flow = GuestFlow()
     info = None
     rows = []
+    history = []
+    details = False
     selected = 2
     paused, done = False, False
     elapsed = seconds
@@ -118,6 +111,8 @@ def display(args, scenario, seconds, device):
                      reputation_feedback=feedback,
                      controller_label="YOUR ACTION" if args.manual else "OPERATIONS RULE")
         flow.step(event)
+        if event["shift"] == len(SHIFT_NAMES) - 1:
+            history.append(event)
         if manual_prices:
             rows.append(dict(mode=mode, seed=args.seed, scenario=scenario, day=day,
                              reputation_feedback=int(feedback),
@@ -141,6 +136,8 @@ def display(args, scenario, seconds, device):
         stage = f" | Trained for {args.learning_stage} episodes" if args.learning_stage is not None else ""
         pygame.display.set_caption("Paw & Pour | Daily pricing" + stage)
         view = CafeView(screen)
+        view.fonts["small"] = pygame.font.SysFont("arial,dejavusans,segoeui", 15)
+        view.fonts["body"] = pygame.font.SysFont("arial,dejavusans,segoeui", 17)
         clock = pygame.time.Clock()
         while True:
             dt = min(clock.tick(60) / 1000, .1) if not args.headless else seconds
@@ -154,21 +151,34 @@ def display(args, scenario, seconds, device):
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     return
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and selecting_price:
+                    count = JOINT_ACTIONS if env.lounge_control else len(PRICES)
+                    for index in range(count):
+                        if daily_rect(index).collidepoint(event.pos):
+                            selected = index
+                            break
                 if event.type != pygame.KEYDOWN:
                     continue
                 if event.key == pygame.K_ESCAPE:
                     return
                 if event.key == pygame.K_SPACE and not (selecting_price or selecting_action):
                     paused = not paused
+                    details = paused and bool(info and info.get("price_choices"))
+                if event.key == pygame.K_TAB and not (selecting_price or selecting_action):
+                    details = not details
                 if event.key == pygame.K_r:
                     state, _ = env.reset(seed=args.seed, options=options)
                     flow, rows, info, price_choices = GuestFlow(), [], None, []
+                    history.clear()
+                    details = False
                     done, paused, selected, elapsed = False, False, 2, 0.0
                     break
                 if selecting_price or selecting_action:
                     n = (JOINT_ACTIONS if env.lounge_control else len(PRICES)) if selecting_price else len(ACTIONS)
                     if event.key in (pygame.K_UP, pygame.K_DOWN):
                         selected = (selected + (1 if event.key == pygame.K_DOWN else -1)) % n
+                    if selecting_price and env.lounge_control and event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                        selected = (selected + len(PRICES)) % n
                     if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                         confirmed = True
             if ready and not done and elapsed >= seconds:
@@ -195,22 +205,24 @@ def display(args, scenario, seconds, device):
                         selected = PRICES.index(env.price) + (len(PRICES) if env.lounge_resting else 0)
             phase = min(1.0, elapsed / seconds)
             if args.headless:
-                phase = .62 if not done else 1
+                phase = args.screenshot_phase if not done else 1
             view.draw(env, info, flow, phase, animation_time, paused)
-            view.box(MINT, (609, 39, 254, 34), 11)
-            view.text(label, 621, 46, "label", GREEN)
-            view.box(CREAM, (657, 680, 505, 43))
-            view.text("Space  Pause / play     R  Restart     Esc  Quit", 775, 690, "small", MUTED)
-            if done and phase >= 1:
+            complete = done and phase >= 1
+            picking = not done and elapsed >= seconds and ((env.price_pending and manual_prices) or args.manual)
+            header(view, env, label, info, pending=picking)
+            if complete:
+                season_summary(view, history)
                 final_panel(view, env)
-            elif not done and elapsed >= seconds and (env.price_pending and manual_prices or args.manual):
-                picking_price = env.price_pending
-                choices = [price_label(i) for i in range(JOINT_ACTIONS if env.lounge_control else len(PRICES))]
-                selection_panel(view, env, choices if picking_price else ACTIONS,
-                                selected, picking_price)
-            elif info:
-                view.text(f"${info['price']} / coffee    {DEMAND_LABELS[env.forecasts[info['day'] - 1]]} forecast",
-                          380, 688, "label", GREEN)
+            elif picking:
+                if env.price_pending:
+                    manual_daily(view, env, selected)
+                else:
+                    shift_selection_panel(view, env, selected)
+            else:
+                live_panel(view, env, info, details or (args.headless and args.screenshot_paused))
+            status = ("Season complete" if complete else "Awaiting your choice" if picking else
+                      "Paused" if paused else "Cafe running")
+            footer(view, status, manual=picking, complete=complete)
             pygame.display.flip()
             if args.headless and args.screenshot and info and (info["day"], info["shift"] + 1) == (
                     args.screenshot_day, args.screenshot_shift):

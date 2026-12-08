@@ -50,6 +50,13 @@ class Cat:
     fatigue: float = 0.18
 
 class CafeEnv(gym.Env):
+    starting_cash = START_CASH
+    starting_stock = 13
+    starting_food = 6
+    stock_capacity = CAPACITY
+    daily_overhead = DAILY_OVERHEAD
+    wage = WAGE
+
     def __init__(self):
         super().__init__()
         self.observation_space = spaces.Box(0, 1, (OBS_SIZE,), dtype=np.float32)
@@ -105,7 +112,7 @@ class CafeEnv(gym.Env):
                     self.market_reputation_change = -.06 if self.market_reputation_sensitivity > .16 else .06
             self.arrivals = np.zeros_like(self.potential)
         self.day = self.shift = 0
-        self.cash, self.stock, self.feed = START_CASH, 13, 6
+        self.cash, self.stock, self.feed = self.starting_cash, self.starting_stock, self.starting_food
         self.debt, self.cleanliness, self.cleanliness_sum = 0, .90, 0.0
         self.staff = self.on_duty = 0
         self.orders, self.payments = [], []
@@ -189,9 +196,12 @@ class CafeEnv(gym.Env):
     def oldest(self, tickets, field):
         return max((self.tick - getattr(ticket, field) for ticket in tickets), default=0)
 
+    def _interaction_cats(self):
+        return range(len(self.cats))
+
     @property
     def profit(self):
-        return self.cash - self.debt - START_CASH
+        return self.cash - self.debt - self.starting_cash
 
     def _settle_overhead(self):
         payment = min(self.cash, self.debt)
@@ -200,7 +210,7 @@ class CafeEnv(gym.Env):
         return payment
 
     def _obs(self):
-        return np.array([self.cash / (self.cash + 100), self.stock / CAPACITY,
+        return np.array([self.cash / (self.cash + 100), self.stock / self.stock_capacity,
                          self.today / ARRIVAL_LIMIT, self.queue / QUEUE_LIMIT, self.satisfaction,
                          *self.averages(), self.feed / FEED_CAPACITY,
                          self.staff / MAX_STAFF, self.day / DAYS, self.checkout / QUEUE_LIMIT,
@@ -282,23 +292,23 @@ class CafeEnv(gym.Env):
         opening_due = sum(t.ready <= self.tick for t in self.payments)
         order_status = {t.id: (self.tick - t.joined, t.order_limit) for t in self.orders}
         payroll = purchase = 0
-        overhead = DAILY_OVERHEAD if self.shift == 0 else 0
+        overhead = self.daily_overhead if self.shift == 0 else 0
         self.debt += overhead
         overhead_paid = self._settle_overhead()
         if action == RELEASE and self.staff:
             self.staff -= 1
             self.on_duty = min(self.on_duty, self.staff)
         if self.shift == 0:
-            self.on_duty = min(self.staff, self.cash // WAGE)
-            payroll = self.on_duty * WAGE
+            self.on_duty = min(self.staff, self.cash // self.wage)
+            payroll = self.on_duty * self.wage
         available = self.cash - payroll
-        if action == HIRE and self.staff < MAX_STAFF and available >= HIRE_COST + WAGE:
+        if action == HIRE and self.staff < MAX_STAFF and available >= HIRE_COST + self.wage:
             self.staff += 1
             self.on_duty += 1
-            payroll += WAGE
+            payroll += self.wage
             purchase = HIRE_COST
         elif action < 3:
-            amount = min((5, 11, 19)[action], CAPACITY - self.stock, available // 2)
+            amount = min((5, 11, 19)[action], self.stock_capacity - self.stock, available // 2)
             self.stock += amount
             purchase = amount * 2
         elif action == BUY_FEED and available >= FEED_PRICE and self.feed + FEED_PACK <= FEED_CAPACITY:
@@ -323,7 +333,7 @@ class CafeEnv(gym.Env):
         paid = len(paid_tickets)
         interactions = {}
         candidates = [ticket for ticket in ordered if ticket.id % 3 == 1]
-        for cat_index, ticket in enumerate(candidates[:len(self.cats)] if not self.lounge_resting else []):
+        for cat_index, ticket in zip(self._interaction_cats(), candidates if not self.lounge_resting else ()):
             cat = self.cats[cat_index]
             interactions[ticket.id] = cat_index
             cat.happiness = max(0.0, cat.happiness - .09)
@@ -395,7 +405,7 @@ class CafeEnv(gym.Env):
         reward = sum(components.values())
         self.total_reward += reward
         info = dict(reward_components=components, served=served, paid=paid,
-                    abandoned=abandoned, missed_service=missed_service,
+                    abandoned=abandoned, missed_service=missed_service, shortage=shortage, waiting=waiting,
                     missed_checkout=missed_checkout, opening_queue=opening_queue,
                     opening_checkout=opening_checkout, opening_due=opening_due, waited=self.queue,
                     checkout_waiting=self.checkout, arrivals_today=self.today,

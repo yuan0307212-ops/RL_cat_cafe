@@ -10,11 +10,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", type=Path, default=Path("results/dqn.pt"))
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--scenario", choices=SCENARIOS)
+    from management import HOLDOUT
+    parser.add_argument("--scenario", choices=(*SCENARIOS, HOLDOUT))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--pricing", action="store_true", help="DQN chooses the daily price and cat lounge schedule.")
     mode.add_argument("--manual", action="store_true", help="Choose price and operational actions yourself.")
     mode.add_argument("--manual-pricing", action="store_true", help="Choose prices yourself with the same operations rule.")
+    mode.add_argument("--management", choices=["V1", "V2", "V3", "fixed", "rule"],
+                      help="Play a policy from the staffing and inventory experiment.")
+    parser.add_argument("--management-root", type=Path)
+    parser.add_argument("--training-seed", type=int, default=42)
     parser.add_argument("--pricing-model", type=Path)
     parser.add_argument("--pricing-policy", choices=("dqn", "forecast", "fixed"),
                         help="Choose which daily price policy to replay in --pricing.")
@@ -37,6 +42,10 @@ def main():
     parser.add_argument("--showcase", action="store_true",
                         help="Open a paused lunch-rush shift showing the trained policy cleaning the cafe.")
     args = parser.parse_args()
+    if args.scenario == HOLDOUT and not args.management:
+        parser.error("The unseen market is available in --management mode.")
+    if args.management and args.showcase:
+        parser.error("--showcase is for the original operations model.")
     priced = args.pricing or args.manual or args.manual_pricing
     if args.pricing_policy is not None and not args.pricing:
         parser.error("--pricing-policy requires --pricing.")
@@ -68,7 +77,7 @@ def main():
         parser.error("--screenshot requires --headless.")
     if not 0 <= args.screenshot_phase <= 1:
         parser.error("--screenshot-phase must be between 0 and 1.")
-    if not priced and not args.model.is_file():
+    if not priced and not args.management and not args.model.is_file():
         parser.error(f"Checkpoint missing: {args.model}. Run train.py first.")
     if args.headless:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -79,6 +88,13 @@ def main():
     from visualization import CafeView, SIZE
 
     torch.set_num_threads(1)
+    if args.management:
+        from management_display import display
+        full = Path("results/management")
+        smoke = Path("results/management_smoke")
+        args.management_default_root = full if (full / "training_manifest.json").is_file() else smoke
+        display(args, scenario, seconds, resolve_device(args.device))
+        return
     if priced:
         from pricing_display import display
         display(args, scenario, seconds, resolve_device(args.device))

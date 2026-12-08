@@ -1,0 +1,91 @@
+{
+  "versions": [
+    "V1",
+    "V2",
+    "V3"
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "episodes": 30,
+  "daily_steps": 900,
+  "validation_seed": 20262,
+  "validation_markets": 3,
+  "eval_every": 10,
+  "target_profit": 0,
+  "config": {
+    "staff_counts": [
+      0,
+      1,
+      2
+    ],
+    "staff_names": [
+      "Low",
+      "Medium",
+      "High"
+    ],
+    "restock_units": [
+      0,
+      8,
+      18
+    ],
+    "restock_names": [
+      "None",
+      "Small",
+      "Large"
+    ],
+    "unit_cost": 2,
+    "starting_cash": 75,
+    "starting_stock": 13,
+    "starting_food": 6,
+    "stock_capacity": 36,
+    "daily_overhead": 10,
+    "daily_wage": 4,
+    "held_out_lunch_extra": 3,
+    "held_out_evening_extra": 2,
+    "held_out_evening_interval": 3,
+    "holding_cost_per_unit": 0.1,
+    "welfare_min_happiness": 0.4,
+    "welfare_max_fatigue": 0.76,
+    "reward": {
+      "profit": 1,
+      "daily_happiness": 4,
+      "rating_target": 3,
+      "happiness_target": 0.75,
+      "rating_penalty": 25,
+      "happiness_penalty": 80
+    },
+    "gamma": 0.98,
+    "held_out_scenario": "dual-rush"
+  },
+  "features": [
+    "forecast_quiet",
+    "forecast_normal",
+    "forecast_busy",
+    "cash",
+    "stock",
+    "staff",
+    "debt",
+    "rating",
+    "cat_happiness",
+    "cleanliness",
+    "day",
+    "previous_price",
+    "lunch_rush",
+    "checkout_rush",
+    "recent_rating",
+    "previous_arrivals",
+    "previous_profit",
+    "previous_rest",
+    "cat_fatigue",
+    "pending_inventory",
+    "previous_revenue",
+    "previous_wait",
+    "previous_lost",
+    "previous_service_rate",
+    "cat_hunger",
+    "previous_roster"
+  ]
+}
