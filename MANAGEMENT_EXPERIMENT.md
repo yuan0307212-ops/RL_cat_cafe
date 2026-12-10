@@ -16,6 +16,39 @@ python main.py --management V3 --management-root results/management --training-s
 
 快速檢查可將訓練改成 `--episodes 30 --eval-every 10 --validation-markets 3 --out results/management_smoke`，評估改為 `--input results/management_smoke --market-seeds 8 --holdout-seeds 8`。用獨立 `--out` 保存其他實驗。`--management V1`、`--management V2`、`--management V3`、`--management fixed`、`--management rule` 可切換展示。指定 `--scenario dual-rush` 可播放未見的午班與晚班混合尖峰情境。省略 `--management-root` 會優先使用正式訓練資料夾，否則用短訓練資料夾。
 
+## PPO 與 DQN 的同預算比較
+
+下列指令用相同的 V3 環境、90 種離散組合、狀態、獎勵、訓練市場序列及驗證市場，訓練 DQN V3 和 PPO V3。輸出存入獨立目錄。
+
+```powershell
+python train_management.py --versions V3 --ppo --seeds 42 43 44 --episodes 1200 --eval-every 100 --out results/ppo_comparison
+python evaluate_management.py --input results/ppo_comparison --market-seeds 60 --holdout-seeds 60
+python plot_management.py --input results/ppo_comparison
+python main.py --management PPO-V3 --management-root results/ppo_comparison --training-seed 42 --scenario lunch-rush --seed 2026 --device cpu
+```
+
+加入 V1 和 V2 可使用 `--versions V1 V2 V3`。隨附的快速驗證位於 `results/ppo_smoke`，每個種子 30 局，900 次每日決策，驗證每 10 局、每情境 3 個市場。評估使用每個熟悉情境 8 個市場及 8 個留出市場。若要展示該模型，把上述展示指令的 `results/ppo_comparison` 換成 `results/ppo_smoke`。
+
+PPO 的 actor 為 90 類機率分布，critic 估計狀態價值。收集最多四個完整 episode 後，以 GAE 計算優勢並執行四輪裁切目標更新。驗證點和預算末尾會先更新剩餘軌跡。驗證及測試時凍結模型，取最高機率動作。DQN 與 PPO 的訓練獎勵含各自的探索方式，正式比較策略表現時請同時參考驗證及測試成績。
+
+### 店長體驗與配對案例
+
+展示案例使用事先指定的午餐尖峰市場 `202612101`。AI 助手逐日擔任店長，每天只接收 V3 可見狀態和已發生的營運結果，再輸入下一天的四項決策。原始逐日紀錄是 `results/manager_trial/assistant.jsonl`，可由程式逐筆重播驗證。DQN V3 和 PPO V3 各使用三個既有訓練種子，在相同市場以凍結模型推論。案例標示為 **Assistant manager**，沒有真人參與。單一市場只用於展示決策過程，整體泛化表現請使用多市場評估。
+
+```powershell
+python compare_managers.py results/manager_trial/assistant.jsonl --models results/ppo_smoke
+python manager_trial.py results/manager_trial/practice_demo.jsonl --start --kind practice --seed 2026 --scenario normal --play
+python manager_trial.py results/manager_trial/formal_demo.jsonl --start --kind formal --seed 123456 --scenario lunch-rush --play
+```
+
+四個輸入依序是價格 `4–8`、休息 `0–1`、額外人力等級 `0–2`、補貨等級 `0–2`。每晚顯示已發生的營運結果，並寫入可續玩的 JSONL。續玩時以同一檔案執行 `--play`，省略 `--start`。正式參與者應使用事前排定且未出現在訓練與練習中的市場。既有多市場 CSV 中的固定價與人工規則仍可當附錄比較。
+
+### 既有規則策略
+
+主要對照使用已實作的固定價和規則策略。固定組只在驗證集選價。規則組由明文且可重跑的人工作業規則決策，與兩個模型使用相同市場種子、經濟條件和班次操作規則。報告可稱它為「人工設計的規則策略」。
+
+若另做真人實驗，請先鎖定情境、種子、每人局數、練習規則和計分方式，再請數名未見過測試市場的同學各玩多局。每局保存每日決策、種子、原始結果及完成狀態，按預先定下的規則納入結果。DQN 與 PPO 跑同一批案例。真人需要和模型一樣能選擇價格、貓區、人力與補貨，並看到相同的預報和經營資訊；現有手動模式的決策權限不同，不能直接拿它的分數當 V3 的同條件真人對照。
+
 ## 狀態、動作與環境
 
 `management.py` 提供日級 Gymnasium 介面。三版有相同 26 維觀測，涵蓋預報、已完成天數、現金、欠款、庫存、在途庫存、當前與近期星等、清潔度、昨日前次定價與貓區狀態、昨日來客、營收、淨利、等待、流失與服務率，以及人力與貓咪幸福度、疲勞和飢餓。原有可見情境特徵保留，未見混合尖峰不額外提供身分特徵。比率除以自然上限，現金和營收採飽和縮放，昨日淨利用帶正負號的飽和縮放。昨日等待量是點餐與結帳等候累計除以來客及固定班次尺度。隱藏需求、突變時間、價敏等環境資訊只會在事件記錄和事後圖表出現。

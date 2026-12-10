@@ -8,6 +8,7 @@ import torch
 from dqn_agent import greedy_action, load_network
 from environment import PRICES, SCENARIOS
 from management import CONFIG, FEATURES, HOLDOUT, ManagementEnv, cases
+from ppo_agent import load_ppo
 from train_management import rollout
 
 METRICS = ("total_profit", "revenue", "store_rating", "average_pet_happiness", "average_wait",
@@ -48,16 +49,19 @@ def main():
     rows, daily_rows, run_rows = [], [], []
     policies = [("Fixed", -1, env, lambda state: env.rule_plan(price=best)),
                 ("Rule-based", -1, env, lambda state: env.rule_plan())]
-    for version in manifest["versions"]:
+    labels = manifest["versions"] + (["PPO-V3"] if manifest.get("ppo") else [])
+    for label in labels:
+        is_ppo = label == "PPO-V3"
         for seed in manifest["seeds"]:
-            path = root / version / f"seed-{seed}"
+            path = root / label / f"seed-{seed}"
             report = json.loads((path / "run.json").read_text())
             assert report["steps"] == manifest["daily_steps"]
             run_rows.append(report)
-            engine = ManagementEnv(version)
-            network = load_network(path / "model.pt", torch.device("cpu"), inputs=len(FEATURES),
-                                   actions=engine.action_space.n)
-            policies.append((version, seed, engine,
+            engine = ManagementEnv("V3" if is_ppo else label)
+            loader = load_ppo if is_ppo else load_network
+            network = loader(path / "model.pt", torch.device("cpu"), inputs=len(FEATURES),
+                             actions=engine.action_space.n)
+            policies.append((label, seed, engine,
                              lambda state, engine=engine, network=network:
                              engine.decode(greedy_action(network, state))))
     for name, seed, engine, policy in policies:

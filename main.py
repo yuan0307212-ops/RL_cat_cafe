@@ -16,7 +16,7 @@ def main():
     mode.add_argument("--pricing", action="store_true", help="DQN chooses the daily price and cat lounge schedule.")
     mode.add_argument("--manual", action="store_true", help="Choose price and operational actions yourself.")
     mode.add_argument("--manual-pricing", action="store_true", help="Choose prices yourself with the same operations rule.")
-    mode.add_argument("--management", choices=["V1", "V2", "V3", "fixed", "rule"],
+    mode.add_argument("--management", choices=["V1", "V2", "V3", "PPO-V3", "fixed", "rule"],
                       help="Play a policy from the staffing and inventory experiment.")
     parser.add_argument("--management-root", type=Path)
     parser.add_argument("--training-seed", type=int, default=42)

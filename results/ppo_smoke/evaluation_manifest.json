@@ -1,0 +1,8 @@
+{
+  "fixed_price": 7,
+  "test_seed": 20263,
+  "holdout_seed": 20264,
+  "familiar_markets": 24,
+  "unseen_markets": 8,
+  "budget": 900
+}

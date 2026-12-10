@@ -8,8 +8,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-ORDER = ["Fixed", "Rule-based", "V1", "V2", "V3"]
-PALETTE = dict(zip(ORDER, ("#997652", "#5979a2", "#886592", "#427f8a", "#245949")))
+ORDER = ["Fixed", "Rule-based", "V1", "V2", "V3", "PPO-V3"]
+PALETTE = dict(zip(ORDER, ("#997652", "#5979a2", "#886592", "#427f8a", "#245949", "#b15a48")))
 
 def format_axis(ax, label):
     ax.set_ylabel(label)
@@ -74,8 +74,12 @@ def main():
 
     example_seed = daily[(daily.split == "familiar") & (daily.scenario == "lunch-rush")].market_seed.iloc[0]
     version = runs.version.iloc[-1]
-    example = daily[(daily.market_seed == example_seed) & ((daily.policy == "Rule-based") |
-                    ((daily.policy == version) & (daily.model_seed == runs[runs.version == version].seed.iloc[0])))]
+    example = daily[(daily.market_seed == example_seed) & (daily.policy == "Rule-based")]
+    for label in ("V3", "PPO-V3") if version == "PPO-V3" and "V3" in labels else (version,):
+        first_seed = runs.loc[runs.version == label, "seed"].iloc[0]
+        example = pd.concat([example, daily[(daily.market_seed == example_seed)
+                                             & (daily.policy == label)
+                                             & (daily.model_seed == first_seed)]])
     shock = int(example.loc[example.market_changed == 1, "day"].iloc[0])
     for title, fields, units, name in [
             ("Roster and customer arrivals", ("actual_staff", "arrivals"), ("Staff on duty", "Arrivals"), "05_staff_arrivals"),
@@ -106,7 +110,8 @@ def main():
     ax.legend(frameon=False)
     save(fig, "08_market_change")
 
-    fig, axs = layout("Action space size and training efficiency", 2)
+    fig, axs = layout("Training efficiency by policy and action count" if "PPO-V3" in labels
+                      else "Action space size and training efficiency", 2)
     groups = runs.groupby(["actions", "version"], sort=True)
     axis_labels = [f"{v} / {n} actions" for n, v in groups.groups]
     summaries = groups.training_seconds.agg(["mean", "std"])

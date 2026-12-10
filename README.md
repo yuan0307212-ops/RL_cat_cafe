@@ -159,7 +159,9 @@ Windows CPU 訓練 1,000 局、44,872 次梯度更新。前 100 局平均獎勵 
 
 ## 人力與庫存決策實驗
 
-[實驗與重現說明](MANAGEMENT_EXPERIMENT.md) 包含 DQN V1／V2／V3、共同環境、短訓練結果，以及完整訓練、測試和展示指令。
+[實驗與重現說明](MANAGEMENT_EXPERIMENT.md) 包含 DQN V1／V2／V3、PPO V3、公平比較設計，以及完整訓練、測試和展示指令。
+
+店長可以執行 `manager_trial.py` 逐日決定價格、貓區、人力與補貨。AI 助手代跑的單一 30 天案例，以及同市場的凍結 DQN／PPO 對照，位於 [店長案例結果](results/manager_trial/)。
 
 ## 專題提案與展示
 

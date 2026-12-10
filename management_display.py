@@ -6,6 +6,7 @@ from dqn_agent import greedy_action, load_network
 from environment import ACTIONS, DEMAND_LABELS
 from guest_flow import GuestFlow
 from management import CONFIG, FEATURES, ManagementEnv
+from ppo_agent import load_ppo
 from presentation_ui import badge, footer, header, season_summary, signed_money, tile
 from visualization import CafeView, GREEN, INK, MINT, MUTED, PAPER, RED, SIZE
 
@@ -39,14 +40,17 @@ def panel(view, engine, info):
 
 def display(args, scenario, seconds, device):
     policy = args.management
-    engine = ManagementEnv(policy if policy in ("V1", "V2", "V3") else "V1")
+    is_ppo = policy == "PPO-V3"
+    engine = ManagementEnv("V3" if is_ppo else policy if policy in ("V1", "V2", "V3") else "V1")
     args.management_root = args.management_root or args.management_default_root
     model = None
     fixed_price = None
-    if policy in ("V1", "V2", "V3"):
-        model = load_network(args.management_root / policy / f"seed-{args.training_seed}" / "model.pt", device,
-                             inputs=len(FEATURES), actions=engine.action_space.n)
-        title = f"DQN {policy}  /  {engine.action_space.n} actions"
+    if policy in ("V1", "V2", "V3", "PPO-V3"):
+        loader = load_ppo if is_ppo else load_network
+        model = loader(args.management_root / policy / f"seed-{args.training_seed}" / "model.pt", device,
+                       inputs=len(FEATURES), actions=engine.action_space.n)
+        name = "PPO V3" if is_ppo else f"DQN {policy}"
+        title = f"{name}  /  {engine.action_space.n} actions"
     else:
         title = f"{policy.title()} strategy"
         if policy == "fixed":
